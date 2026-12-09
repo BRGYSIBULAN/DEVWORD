@@ -1,0 +1,61 @@
+name: Android debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-port]
+    paths:
+      - 'android/**'
+      - 'upstream/wordcraft'
+      - '.github/workflows/android-debug.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout including WordCraft source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Install Rust and WebAssembly target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install Trunk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+
+      - name: Build WordCraft WebAssembly app
+        working-directory: upstream/wordcraft/apps/wordcraft-web
+        run: |
+          trunk build --release
+          mkdir -p ../../../../android/app/src/main/assets/www
+          cp -R ../../dist/web/. ../../../../android/app/src/main/assets/www/
+
+      - name: Build Android debug APK
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aglumo-word-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
